@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # MongoDB Service
+  mongodb:
+    image: mongo:7.0-alpine
+    container_name: news-crawler-mongodb
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: news_crawler
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - news-crawler-network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # News Crawler Java Application
+  news-crawler-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: news-crawler-app
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://admin:password@mongodb:27017/news_crawler?authSource=admin
+      SPRING_PROFILES_ACTIVE: prod
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - news-crawler-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  mongodb_data:
+
+networks:
+  news-crawler-network:
+    driver: bridge

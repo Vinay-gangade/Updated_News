@@ -27,6 +27,12 @@ public class NewsCrawlerService {
     @Autowired
     private NewsRepository newsRepository;
 
+    @Autowired
+    private SummarizationService summarizationService;
+
+    @Autowired
+    private SentimentAnalysisService sentimentAnalysisService;
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
     
     // NEW ENDPOINT: Triggers the Python background worker
@@ -117,7 +123,27 @@ public class NewsCrawlerService {
                     }
 
                     // 5. SAVE TO MONGODB
-                    // We save immediately. 'Summary' will be null. 'Sentiment' will be 0.0.
+                    // We save immediately with summary, keywords and sentiment analysis.
+                    if (dto.getFullText() != null && !dto.getFullText().isEmpty()) {
+                        // Generate summary using SummarizationService
+                        String summary = summarizationService.summarizeText(dto.getFullText(), 0.3);
+                        dto.setSummary(summary);
+                        
+                        // Extract keywords
+                        List<String> keywords = summarizationService.extractKeywords(dto.getFullText(), 5);
+                        dto.setKeywords(keywords);
+                        
+                        // Perform sentiment analysis
+                        SentimentAnalysisService.SentimentResult sentiment = sentimentAnalysisService.analyzeSentiment(dto.getFullText());
+                        dto.setSentimentScore(sentiment.getScore());
+                        dto.setSentimentLabel(sentiment.getLabel());
+                    } else {
+                        // If no full text, analyze title
+                        SentimentAnalysisService.SentimentResult sentiment = sentimentAnalysisService.analyzeSentiment(dto.getTitle());
+                        dto.setSentimentScore(sentiment.getScore());
+                        dto.setSentimentLabel(sentiment.getLabel());
+                    }
+                    
                     dto = newsRepository.save(dto);
 
                     newsList.add(dto);
